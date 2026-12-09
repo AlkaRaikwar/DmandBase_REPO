@@ -1,0 +1,3 @@
+import {Notification} from "../models/index.js";import {asyncHandler} from "../middleware/asyncHandler.js";
+export const listNotifications=asyncHandler(async(req,res)=>{const items=await Notification.find({recipient:req.user._id}).sort({createdAt:-1}).limit(100);res.json(items);});
+export const markRead=asyncHandler(async(req,res)=>{const item=await Notification.findOneAndUpdate({_id:req.params.id,recipient:req.user._id},{readAt:new Date()},{new:true});if(!item)return res.status(404).json({message:"Notification not found"});res.json(item);});

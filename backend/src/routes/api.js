@@ -1,0 +1,14 @@
+import {Router} from "express";import {authenticate,allowRoles} from "../middleware/auth.js";import {asyncHandler} from "../middleware/asyncHandler.js";import {User,Company,Contact,Lead,Activity,Campaign,CampaignAccount,Task,Notification} from "../models/index.js";import {login,register,me} from "../controllers/authController.js";import {list,getOne,create,update,remove} from "../controllers/crudController.js";import {createActivity} from "../controllers/activitiesController.js";import {dashboard} from "../controllers/analyticsController.js";import {listNotifications,markRead} from "../controllers/notificationsController.js";
+const r=Router();
+r.post("/auth/register",register);r.post("/auth/login",login);
+r.use(authenticate);r.get("/auth/me",me);
+r.get("/users",allowRoles("Admin"),list(User));r.post("/users",allowRoles("Admin"),register);
+r.get("/companies",list(Company));r.post("/companies",allowRoles("Admin","Sales Manager","Sales Representative"),create(Company,req=>({...req.body,assignedTo:req.body.assignedTo||req.user._id})));r.get("/companies/:id",getOne(Company));r.put("/companies/:id",allowRoles("Admin","Sales Manager","Sales Representative"),update(Company));r.delete("/companies/:id",allowRoles("Admin","Sales Manager"),remove(Company));
+r.get("/contacts",list(Contact,{populate:["company"]}));r.post("/contacts",create(Contact));
+r.get("/leads",list(Lead,{populate:["company","contact","assignedTo"]}));r.post("/leads",create(Lead,req=>({...req.body,assignedTo:req.body.assignedTo||req.user._id})));r.put("/leads/:id",asyncHandler(async(req,res)=>{const old=await Lead.findById(req.params.id);if(!old)return res.status(404).json({message:"Lead not found"});const lead=await Lead.findByIdAndUpdate(req.params.id,req.body,{new:true,runValidators:true});if(old.status!==lead.status){const users=await User.find({role:{$in:["Admin","Sales Manager"]},isActive:true}).select("_id");if(users.length)await Notification.insertMany(users.map(u=>({recipient:u._id,type:"lead_status_changed",title:"Lead status changed",message:lead.title+" moved to "+lead.status,entityType:"Lead",entityId:lead._id})));}res.json(lead);}));
+r.get("/activities",list(Activity,{populate:["company"]}));r.post("/activities",createActivity);
+r.get("/campaigns",list(Campaign));r.post("/campaigns",create(Campaign,req=>({...req.body,createdBy:req.user._id})));r.get("/campaigns/:id/accounts",asyncHandler(async(req,res)=>res.json(await CampaignAccount.find({campaign:req.params.id}).populate("company"))));
+r.get("/tasks",list(Task,{populate:["assignedTo","company","lead"]}));r.post("/tasks",create(Task,req=>({...req.body,assignedTo:req.body.assignedTo||req.user._id})));r.put("/tasks/:id",update(Task));
+r.get("/notifications",listNotifications);r.patch("/notifications/:id/read",markRead);
+r.get("/analytics/dashboard",dashboard);
+export default r;

@@ -1,0 +1,4 @@
+import express from "express";import cors from "cors";import api from "./routes/api.js";import {notFound,errorHandler} from "./middleware/errors.js";
+const app=express();const origins=(process.env.CLIENT_ORIGINS||"http://localhost:5173").split(",").map(x=>x.trim());
+app.use(cors({origin(origin,cb){if(!origin||origins.includes(origin))return cb(null,true);return cb(new Error("Origin not allowed by CORS"));},methods:["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allowedHeaders:["Content-Type","Authorization"]}));
+app.use(express.json({limit:"1mb"}));app.get("/api/health",(req,res)=>res.json({status:"ok",service:"MarketPulse API"}));app.use("/api",api);app.use(notFound);app.use(errorHandler);export default app;
