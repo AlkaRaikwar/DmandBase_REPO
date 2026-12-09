@@ -1,7 +1,7 @@
 import {Router} from "express";
 import {authenticate,allowRoles} from "../middleware/auth.js";
 import {asyncHandler} from "../middleware/asyncHandler.js";
-import {User,Company,Contact,Lead,Activity,Campaign,CampaignAccount,Task} from "../models/index.js";
+import {User,Company,Contact,Lead,Activity,Campaign,CampaignAccount,Task,Notification} from "../models/index.js";
 import {login,register,createUser,me} from "../controllers/authController.js";
 import {list,getOne,create,update,remove} from "../controllers/crudController.js";
 import {createActivity} from "../controllers/activitiesController.js";
@@ -10,6 +10,9 @@ import {listNotifications,markRead} from "../controllers/notificationsController
 const r=Router();
 r.post("/auth/register",register);
 r.post("/auth/login",login);
+// The demo ERP is a separate public-facing site. Its event-ingestion endpoint
+// is intentionally public; CORS and rate limiting constrain browser submissions.
+r.post("/activities",createActivity);
 r.use(authenticate);
 r.get("/auth/me",me);
 r.get("/users",allowRoles("Admin"),list(User));
@@ -25,10 +28,9 @@ r.put("/contacts/:id",update(Contact));
 r.delete("/contacts/:id",allowRoles("Admin","Sales Manager"),asyncHandler(async(req,res)=>{const item=await Contact.findByIdAndDelete(req.params.id);if(!item)return res.status(404).json({message:"Contact not found"});res.json({message:"Contact deleted"});}));
 r.get("/leads",list(Lead,{populate:["company","contact","assignedTo"]}));
 r.post("/leads",create(Lead,req=>({...req.body,assignedTo:req.body.assignedTo||req.user._id})));
-r.put("/leads/:id",asyncHandler(async(req,res)=>{const old=await Lead.findById(req.params.id);if(!old)return res.status(404).json({message:"Lead not found"});const lead=await Lead.findByIdAndUpdate(req.params.id,req.body,{new:true,runValidators:true});if(old.status!==lead.status){if(lead.status==="Converted")lead.convertedAt=new Date();await lead.save();const users=await User.find({role:{$in:["Admin","Sales Manager"]},isActive:true}).select("_id");if(users.length)await (await import("../models/index.js")).Notification.insertMany(users.map(u=>({recipient:u._id,type:"lead_status_changed",title:"Lead status changed",message:lead.title+" moved to "+lead.status,entityType:"Lead",entityId:lead._id})));}res.json(lead);}));
+r.put("/leads/:id",asyncHandler(async(req,res)=>{const old=await Lead.findById(req.params.id);if(!old)return res.status(404).json({message:"Lead not found"});const lead=await Lead.findByIdAndUpdate(req.params.id,req.body,{new:true,runValidators:true});if(old.status!==lead.status){if(lead.status==="Converted")lead.convertedAt=new Date();await lead.save();const users=await User.find({role:{$in:["Admin","Sales Manager"]},isActive:true}).select("_id");if(users.length)await Notification.insertMany(users.map(u=>({recipient:u._id,type:"lead_status_changed",title:"Lead status changed",message:lead.title+" moved to "+lead.status,entityType:"Lead",entityId:lead._id})));}res.json(lead);}));
 r.post("/leads/:id/notes",asyncHandler(async(req,res)=>{if(!req.body.body?.trim())return res.status(400).json({message:"Note body is required"});const lead=await Lead.findByIdAndUpdate(req.params.id,{$push:{notes:{body:req.body.body,createdBy:req.user._id}}},{new:true,runValidators:true});if(!lead)return res.status(404).json({message:"Lead not found"});res.json(lead);}));
 r.get("/activities",list(Activity,{populate:["company"]}));
-r.post("/activities",createActivity);
 r.get("/campaigns",list(Campaign,{filter:{archivedAt:null}}));
 r.post("/campaigns",create(Campaign,req=>({...req.body,createdBy:req.user._id})));
 r.get("/campaigns/:id/accounts",asyncHandler(async(req,res)=>res.json(await CampaignAccount.find({campaign:req.params.id}).populate("company"))));
