@@ -1,0 +1,17 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import {rateLimit} from "express-rate-limit";
+import api from "./routes/api.js";
+import {notFound,errorHandler} from "./middleware/errors.js";
+const app=express();
+const origins=(process.env.CLIENT_ORIGINS||"http://localhost:5173,http://localhost:5174").split(",").map(x=>x.trim());
+app.use(helmet());
+app.use(cors({origin(origin,cb){if(!origin||origins.includes(origin))return cb(null,true);return cb(new Error("Origin not allowed by CORS"));},methods:["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allowedHeaders:["Content-Type","Authorization"]}));
+app.use(express.json({limit:"1mb"}));
+app.use("/api/auth",rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false,message:{message:"Too many authentication attempts. Try again later."}}));
+app.get("/api/health",(req,res)=>res.json({status:"ok",service:"MarketPulse API"}));
+app.use("/api",api);
+app.use(notFound);
+app.use(errorHandler);
+export default app;
